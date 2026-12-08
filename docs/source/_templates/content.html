@@ -128,10 +128,100 @@
       margin-top: 0.5em;
       font-size: 14px;
     }
+
+    /* 轻量反馈 */
+    .docs-feedback {
+      margin-bottom: 20px;
+      padding: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 6px;
+      background-color: #fafafa;
+    }
+
+    .docs-feedback .feedback-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .docs-feedback .feedback-question {
+      font-size: 14px;
+      color: #303133;
+      margin-right: 4px;
+    }
+
+    .docs-feedback .feedback-btn {
+      cursor: pointer;
+      padding: 0.4em 0.9em;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      border-radius: 20px;
+      font-size: 13px;
+      background-color: #fff;
+      color: #303133;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+
+    .docs-feedback .feedback-btn:hover {
+      border-color: #2962ff;
+      color: #2962ff;
+    }
+
+    .docs-feedback .feedback-btn.active {
+      background-color: #2962ff;
+      border-color: #2962ff;
+      color: #fff;
+    }
+
+    .docs-feedback .feedback-btn.disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+
+    .docs-feedback .feedback-detail {
+      display: flex;
+      margin-top: 12px;
+      gap: 8px;
+    }
+
+    .docs-feedback .feedback-detail input {
+      flex: 1;
+      padding: 0.6em 0.75em;
+      border-radius: 5px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      font-size: 12px;
+      background-color: #fff;
+      outline: none;
+      box-sizing: border-box;
+    }
+
+    .docs-feedback .feedback-detail button {
+      white-space: nowrap;
+    }
+
+    .docs-feedback .feedback-thanks {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #2962ff;
+    }
   </style>
 </head>
 
 <body>
+  <!-- 文档轻量反馈 -->
+  <div class="docs-feedback" id="docs-feedback">
+    <div class="feedback-row" id="feedback-row">
+      <span class="feedback-question">这篇文档对您有帮助吗？</span>
+      <span class="feedback-btn" data-helpful="1" onclick="handleFeedbackVote(this)">👍 有帮助</span>
+      <span class="feedback-btn" data-helpful="0" onclick="handleFeedbackVote(this)">👎 没帮助</span>
+    </div>
+    <div class="feedback-detail" id="feedback-detail" style="display: none">
+      <input id="feedback-text" type="text" maxlength="100" placeholder="一句话告诉我们可以怎么改进（选填）" />
+      <button onclick="handleFeedbackSubmit()">提交</button>
+    </div>
+    <div class="feedback-thanks" id="feedback-thanks" style="display: none">感谢您的反馈！</div>
+  </div>
   <div class="docs-comment">
     <div class="head">
       <div class="count primary">条评论</div>
@@ -518,9 +608,103 @@ ${
       }
       window.location.href = "/ssoLogin/?website=" + window.location.href;
     };
+
+    /* ===================== 文档轻量反馈 ===================== */
+    function getFeedbackStorageKey(url) {
+      return `docs_feedback_${encodeURIComponent(url)}`;
+    }
+
+    // 禁用投票按钮，并高亮已选中项
+    function lockFeedbackButtons(helpful) {
+      document.querySelectorAll(".docs-feedback .feedback-btn").forEach((btn) => {
+        btn.classList.add("disabled");
+        btn.onclick = null;
+        if (btn.getAttribute("data-helpful") === String(helpful)) {
+          btn.classList.add("active");
+        }
+      });
+    }
+
+    // 页面加载时，若本地已有反馈记录则直接展示结果，避免重复提交
+    function initFeedback() {
+      const url = window.location.href;
+      const saved = localStorage.getItem(getFeedbackStorageKey(url));
+      if (saved) {
+        const { helpful } = JSON.parse(saved);
+        lockFeedbackButtons(helpful);
+        document.getElementById("feedback-thanks").style.display = "block";
+      }
+    }
+
+    // 点击 👍 / 👎
+    function handleFeedbackVote(el) {
+      const helpful = el.getAttribute("data-helpful") === "1" ? 1 : 0;
+      const url = window.location.href;
+      lockFeedbackButtons(helpful);
+
+      // 没帮助时，引导用户补充一句话反馈；有帮助则直接提交
+      if (helpful === 0) {
+        document.getElementById("feedback-detail").style.display = "flex";
+        document.getElementById("feedback-text").focus();
+      } else {
+        document.getElementById("feedback-thanks").style.display = "block";
+      }
+
+      axios({
+          method: "post",
+          url: "/api/docs/feedback",
+          data: {
+            url: url,
+            helpful: helpful,
+            content: "",
+          },
+        })
+        .then((res) => {
+          localStorage.setItem(
+            getFeedbackStorageKey(url),
+            JSON.stringify({ helpful: helpful, content: "" })
+          );
+        })
+        .catch((error) => {
+          console.error("提交反馈失败", error);
+        });
+    }
+
+    // 提交一句话反馈内容
+    function handleFeedbackSubmit() {
+      const url = window.location.href;
+      const text = document.getElementById("feedback-text").value.trim();
+      if (!text) {
+        document.getElementById("feedback-detail").style.display = "none";
+        document.getElementById("feedback-thanks").style.display = "block";
+        return;
+      }
+      axios({
+          method: "post",
+          url: "/api/docs/feedback",
+          data: {
+            url: url,
+            helpful: 0,
+            content: text,
+          },
+        })
+        .then((res) => {
+          localStorage.setItem(
+            getFeedbackStorageKey(url),
+            JSON.stringify({ helpful: 0, content: text })
+          );
+          document.getElementById("feedback-detail").style.display = "none";
+          document.getElementById("feedback-thanks").style.display = "block";
+        })
+        .catch((error) => {
+          console.error("提交反馈失败", error);
+        });
+    }
+
     // 页面加载时获取评论列表
     window.onload = function () {
       getUser();
+      initFeedback();
       const url = window.location.href;
       timer && clearInterval(timer);
       getComments(url);
