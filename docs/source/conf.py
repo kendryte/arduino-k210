@@ -19,6 +19,7 @@ copyright = '2025 嘉楠 | ' + '京ICP备2025124317号 | 京公网安备11010802
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
+   'report_bug_button',
    'sphinx_copybutton',
     'myst_parser',
     'sphinx_multiversion',
@@ -58,6 +59,14 @@ html_js_files = [
 
 default_dark_mode = True
 
+# 固定使用亮色主题，不随浏览器/系统暗色模式自动切换。
+# 配合 _static/custom-theme.css 里隐藏掉的 .theme-switch-button 按钮，
+# 两者必须同时配置：只隐藏按钮而不固定 default_mode 的话，系统是暗色模式的访客
+# 页面会被动显示为暗色，却没有按钮能再切回亮色。
+html_context = {
+    "default_mode": "light",
+}
+
 smv_tag_whitelist = r'^\d+\.\d+$'
 # hm 分支和 main 分支内容完全相同(指向同一个commit)，多构建一份是重复
 # 劳动，只保留 main 分支参与多版本文档构建。
@@ -82,6 +91,10 @@ html_theme_options = {
     "navbar_center" : ['nav.html'],
     "navbar_end" : ['login.html'],
     "article_footer_items": ["content.html"]
+    # Bug 反馈按钮已改为通过 exts/report_bug_button.py 这个 Sphinx 扩展，
+    # 用 header_buttons 配置机制追加到 article-header-buttons.html 生成的
+    # 按钮组里（和下载/全屏/源码按钮同一套渲染逻辑），不再需要单独的模板文件，
+    # 因此这里恢复为主题默认值即可。
 }
 if language == 'en':
     html_theme_options["footer_start"] = ["FleftEn.html"]

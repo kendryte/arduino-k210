@@ -24,4 +24,57 @@
     s.parentNode.insertBefore(hm, s);
   })();
 </script>
+<script>
+  // 反馈问题入口首次访问气泡提示：指向页面顶部的"反馈问题"按钮，
+  // 用 localStorage 记录已展示过，不重复打扰同一访客。
+  document.addEventListener("DOMContentLoaded", function () {
+    try {
+      var STORAGE_KEY = "docs_report_bug_hint_seen";
+      if (localStorage.getItem(STORAGE_KEY)) return;
+
+      var btn = document.querySelector(".btn-report-bug-button");
+      if (!btn) return;
+
+      var isZh = "{{ language }}".indexOf("zh") === 0;
+      var text = isZh
+        ? "新功能：遇到问题可以一键反馈啦"
+        : "New: report issues with one click";
+
+      var bubble = document.createElement("div");
+      bubble.className = "report-bug-hint-bubble";
+      bubble.innerHTML =
+        '<span class="report-bug-hint-bubble__text"></span>' +
+        '<span class="report-bug-hint-bubble__arrow"></span>';
+      bubble.querySelector(".report-bug-hint-bubble__text").textContent = text;
+
+      var dismiss = function () {
+        localStorage.setItem(STORAGE_KEY, "1");
+        if (bubble.parentNode) bubble.parentNode.removeChild(bubble);
+        document.removeEventListener("click", onOutsideClick);
+      };
+      var onOutsideClick = function (e) {
+        if (e.target === btn || btn.contains(e.target)) return;
+        dismiss();
+      };
+
+      bubble.addEventListener("click", dismiss);
+      btn.addEventListener("click", dismiss);
+      document.addEventListener("click", onOutsideClick);
+
+      // 定位到按钮正下方，随窗口大小变化重新计算
+      var position = function () {
+        var rect = btn.getBoundingClientRect();
+        bubble.style.top = rect.bottom + window.scrollY + 8 + "px";
+        bubble.style.left =
+          rect.left + rect.width / 2 + window.scrollX + "px";
+      };
+      document.body.appendChild(bubble);
+      position();
+      window.addEventListener("resize", position);
+
+      // 10 秒后自动消失，避免长期占用视觉空间
+      setTimeout(dismiss, 10000);
+    } catch (e) {}
+  });
+</script>
 {% endblock %}
