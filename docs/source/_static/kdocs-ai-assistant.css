@@ -1,0 +1,1023 @@
+/*
+ * AI 助手（小K）悬浮按钮 + 对话面板样式。
+ *
+ * 背景：文档站（Sphinx 静态站）没有 Vue/React 构建流程，不能直接复用
+ * bbs-frontend(AIAssistant.vue) / incubator-answer(AIAssistant/*.tsx) 的
+ * 组件代码，这里用原生 HTML/CSS/JS 重新实现一套功能对齐的界面。
+ *
+ * 本文件的选择器、配色、间距数值均逐一对照 bbs-frontend 的
+ * src/components/AIAssistant.vue 实际 CSS 抄录而来（而不是凭观感仿照），
+ * 确保三个站点视觉效果一致，不是"风格相似但细节不同"。class 名统一加
+ * kdocs-ai- 前缀避免和 sphinx_book_theme 自身样式冲突，但结构/数值
+ * 和 bbs-frontend 的 ai-assistant-* 一一对应，方便比对维护。
+ *
+ * 不使用 kbot 官方 widget.js（纯 SVG 机器人图标、Shadow DOM 隔离、无法
+ * 替换成 AI.gif/AI-still.png 真实素材），改为方式B自建界面，直接调
+ * /api/chat 等接口。
+ */
+
+/* ===================== 悬浮按钮 ===================== */
+.kdocs-ai-trigger-wrapper {
+  position: fixed;
+  right: 38px;
+  bottom: 40px;
+  z-index: 2000;
+}
+
+.kdocs-ai-trigger-hint {
+  position: absolute;
+  right: 76px;
+  bottom: 14px;
+  background: #002d5c;
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 18px;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  animation: kdocs-ai-hint-fade-in 0.25s ease-out;
+}
+
+@keyframes kdocs-ai-hint-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kdocs-ai-trigger {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 6px 20px rgba(0, 45, 92, 0.35),
+    0 0 0 0 rgba(36, 158, 232, 0.45);
+  animation: kdocs-ai-trigger-glow 2.6s ease-in-out infinite;
+  transition: transform 0.2s ease;
+}
+
+.kdocs-ai-trigger:hover {
+  transform: scale(1.08);
+}
+
+@keyframes kdocs-ai-trigger-glow {
+  0%, 100% {
+    box-shadow:
+      0 6px 20px rgba(0, 45, 92, 0.35),
+      0 0 0 0 rgba(36, 158, 232, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 6px 20px rgba(0, 45, 92, 0.35),
+      0 0 0 10px rgba(36, 158, 232, 0);
+  }
+}
+
+.kdocs-ai-trigger-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kdocs-ai-bot-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.kdocs-ai-bot-still {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ===================== 遮罩层 ===================== */
+.kdocs-ai-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.2);
+  z-index: 2001;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.kdocs-ai-overlay.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ===================== 对话面板 =====================
+   和 bbs-frontend .ai-assistant-panel 完全一致：贴右边缘、占满屏幕
+   高度的侧边栏，而不是悬浮在屏幕中间的圆角浮窗。 */
+.kdocs-ai-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 440px;
+  max-width: 92vw;
+  background: #fff;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 2002;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.5, 1), width 0.25s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  color: #303133;
+}
+
+.kdocs-ai-panel.is-open {
+  transform: none;
+}
+
+.kdocs-ai-panel.is-expanded {
+  width: 96vw;
+  max-width: 1400px;
+}
+
+@media (max-width: 600px) {
+  .kdocs-ai-panel {
+    width: 100vw;
+    max-width: 100vw;
+  }
+  .kdocs-ai-panel.is-expanded {
+    width: 100vw;
+  }
+  .kdocs-ai-trigger-wrapper {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+.kdocs-ai-panel * {
+  box-sizing: border-box;
+}
+
+/* ---- 头部：和 bbs-frontend 一致，无头像图标，标题/副标题各占一行 ---- */
+.kdocs-ai-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 24px 24px 20px;
+  background: linear-gradient(135deg, #002d5c, #0a4a8f);
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.kdocs-ai-header-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.kdocs-ai-title {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.kdocs-ai-subtitle {
+  display: block;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 6px;
+}
+
+.kdocs-ai-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.kdocs-ai-hbtn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.kdocs-ai-hbtn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.kdocs-ai-hbtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- 历史会话：从头部右侧下拉展开的浮层面板（不是侧边栏） ---- */
+.kdocs-ai-history-wrapper {
+  position: relative;
+}
+
+.kdocs-ai-history-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 10;
+  width: 280px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  padding: 8px 0;
+  display: none;
+}
+
+.kdocs-ai-history-panel.is-open {
+  display: block;
+}
+
+.kdocs-ai-history-panel-title {
+  padding: 6px 14px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #002d5c;
+  border-bottom: 1px solid #f0f0f0;
+  margin-bottom: 4px;
+}
+
+.kdocs-ai-history-loading,
+.kdocs-ai-history-empty {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: #999;
+}
+
+.kdocs-ai-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.kdocs-ai-history-item:hover {
+  background: #f5f7fa;
+}
+
+.kdocs-ai-history-item.is-current {
+  background: #eef4ff;
+}
+
+.kdocs-ai-history-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.kdocs-ai-history-item-title {
+  font-size: 13px;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kdocs-ai-history-item-del {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: #bbb;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.kdocs-ai-history-item-del:hover {
+  background: #fde2e2;
+  color: #f56c6c;
+}
+
+/* ---- 消息区域 ---- */
+.kdocs-ai-msgs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.kdocs-ai-empty {
+  color: #666;
+  font-size: 14px;
+}
+
+.kdocs-ai-empty p {
+  margin: 0 0 16px;
+}
+
+/* 示例问题：竖排卡片列表，和 bbs-frontend 一致（不是横排圆角胶囊） */
+.kdocs-ai-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kdocs-ai-example {
+  text-align: left;
+  padding: 12px 16px;
+  border: 1px solid #e5e9ef;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #002d5c;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kdocs-ai-example:hover {
+  background: #eef3fa;
+  border-color: #0a4a8f;
+}
+
+.kdocs-ai-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.kdocs-ai-row.is-user {
+  justify-content: flex-end;
+}
+
+.kdocs-ai-row.is-bot {
+  justify-content: flex-start;
+}
+
+/* 头像：28px圆形，浅蓝底+机器人SVG（不是裸图直接贴），和 bbs-frontend
+   一致。用户消息头像用深蓝底+人形线框图标，order:2 排到气泡右边。 */
+.kdocs-ai-avatar {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.kdocs-ai-avatar.is-bot {
+  background: #eef3fa;
+}
+
+.kdocs-ai-avatar.is-bot svg {
+  width: 100%;
+  height: 100%;
+}
+
+.kdocs-ai-avatar.is-user {
+  background: #002d5c;
+  color: #fff;
+  order: 2;
+}
+
+.kdocs-ai-avatar.is-user svg {
+  width: 18px;
+  height: 18px;
+}
+
+.kdocs-ai-col {
+  max-width: 88%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 气泡：助手浅灰蓝 #f1f4f8，用户深蓝 #002d5c，无阴影（和 bbs-frontend
+   一致，不是 kbot widget.js 那种白底+box-shadow） */
+.kdocs-ai-bubble {
+  max-width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.kdocs-ai-row.is-user .kdocs-ai-bubble {
+  background: #002d5c;
+  color: #fff;
+  border-bottom-right-radius: 2px;
+  white-space: pre-wrap;
+}
+
+.kdocs-ai-row.is-bot .kdocs-ai-bubble {
+  background: #f1f4f8;
+  color: #303133;
+  border-bottom-left-radius: 2px;
+}
+
+.kdocs-ai-bubble.is-muted {
+  background: #fdf6ec !important;
+  color: #997b3d;
+}
+
+.kdocs-ai-bubble.is-error {
+  background: #fef0f0 !important;
+  color: #f56c6c;
+}
+
+.kdocs-ai-bubble a {
+  color: #0a4a8f;
+  text-decoration: underline;
+}
+
+.kdocs-ai-row.is-user .kdocs-ai-bubble a {
+  color: #cfe3ff;
+}
+
+.kdocs-ai-bubble :not(pre) > code {
+  background: rgba(0, 0, 0, 0.06);
+  border: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+}
+
+.kdocs-ai-row.is-user .kdocs-ai-bubble :not(pre) > code {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ---- markdown 内容（标题/段落/列表/表格/引用），数值对齐
+   bbs-frontend 的 .ai-assistant-markdown ---- */
+.kdocs-ai-md > :first-child {
+  margin-top: 0;
+}
+
+.kdocs-ai-md > :last-child {
+  margin-bottom: 0;
+}
+
+.kdocs-ai-md h1,
+.kdocs-ai-md h2,
+.kdocs-ai-md h3,
+.kdocs-ai-md h4 {
+  margin: 14px 0 8px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.kdocs-ai-md h1 {
+  font-size: 18px;
+}
+
+.kdocs-ai-md h2 {
+  font-size: 16px;
+}
+
+.kdocs-ai-md h3,
+.kdocs-ai-md h4 {
+  font-size: 14.5px;
+}
+
+.kdocs-ai-md p {
+  margin: 6px 0;
+}
+
+.kdocs-ai-md ul,
+.kdocs-ai-md ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.kdocs-ai-md li {
+  margin: 3px 0;
+}
+
+.kdocs-ai-md blockquote {
+  margin: 8px 0;
+  padding: 4px 12px;
+  border-left: 3px solid #c0c4cc;
+  color: #606266;
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.kdocs-ai-md hr {
+  margin: 12px 0;
+  border: none;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.kdocs-ai-md table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  width: 100%;
+  font-size: 13px;
+  display: block;
+  overflow-x: auto;
+}
+
+.kdocs-ai-md th,
+.kdocs-ai-md td {
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.kdocs-ai-md th {
+  background: rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+}
+
+.kdocs-ai-md .katex {
+  font-size: 1em;
+}
+
+.kdocs-ai-md .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 10px 0;
+  padding: 4px 0;
+}
+
+/* ---- 代码块：黑底白字，和 bbs-frontend 的 .ai-assistant-code-block
+   一致 ---- */
+.kdocs-ai-code {
+  position: relative;
+  margin: 10px 0;
+  border-radius: 8px;
+  background: #0d1117;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.kdocs-ai-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.kdocs-ai-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s;
+}
+
+.kdocs-ai-copy:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.kdocs-ai-copy.is-ok {
+  color: #67c23a;
+}
+
+.kdocs-ai-md pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: transparent;
+  color: #e6edf3;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.kdocs-ai-md pre code,
+.kdocs-ai-md pre code.hljs {
+  background: transparent;
+  color: #e6edf3;
+  padding: 0;
+  font-family: "Courier New", monospace;
+  white-space: pre;
+}
+
+/* ---- 引用角标：正文里 [1]/【1】转成的可点击小角标 ---- */
+.kdocs-ai-citation {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(10, 74, 143, 0.1);
+  color: #0a4a8f !important;
+  font-size: 10px;
+  text-decoration: none !important;
+  vertical-align: super;
+}
+
+.kdocs-ai-citation:hover {
+  background: rgba(10, 74, 143, 0.2);
+}
+
+/* ---- 引用来源列表 ---- */
+.kdocs-ai-sources {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.kdocs-ai-sources-title {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 6px;
+}
+
+.kdocs-ai-sources-title.is-uncited {
+  color: #e6a23c;
+  font-weight: 600;
+}
+
+.kdocs-ai-source {
+  display: block;
+  font-size: 12px;
+  color: #0a4a8f;
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+.kdocs-ai-source:hover {
+  text-decoration: underline;
+}
+
+.kdocs-ai-source-n {
+  margin-right: 2px;
+}
+
+.kdocs-ai-source-meta {
+  margin-left: 4px;
+  color: #909399;
+}
+
+.kdocs-ai-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 16px;
+  vertical-align: middle;
+  background: #fdf6ec;
+  color: #e6a23c;
+}
+
+/* ---- 反问选项 / 推荐追问：竖排卡片列表（对齐 bbs-frontend，不是
+   横排圆角胶囊） ---- */
+.kdocs-ai-clarify,
+.kdocs-ai-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.kdocs-ai-chip {
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid #0a4a8f;
+  border-radius: 8px;
+  background: #fff;
+  color: #0a4a8f;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kdocs-ai-chip:hover {
+  background: #eef3fa;
+}
+
+.kdocs-ai-suggest .kdocs-ai-chip {
+  border: 1px solid #e5e9ef;
+  background: #f7f9fc;
+  color: #002d5c;
+}
+
+.kdocs-ai-suggest .kdocs-ai-chip:hover {
+  background: #eef3fa;
+  border-color: #0a4a8f;
+}
+
+.kdocs-ai-suggest-title {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 2px;
+}
+
+/* ---- 操作栏（复制/反馈/去社区）---- */
+.kdocs-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.kdocs-ai-act {
+  padding: 4px 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 14px;
+  background: #fff;
+  color: #606266;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kdocs-ai-act:hover {
+  border-color: #0a4a8f;
+  color: #0a4a8f;
+}
+
+.kdocs-ai-act.is-active {
+  border-color: #0a4a8f;
+  background: #eef3fa;
+  color: #0a4a8f;
+}
+
+.kdocs-ai-stopped-tag {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.kdocs-ai-retry {
+  margin-top: 8px;
+  padding: 5px 12px;
+  border: 1px solid #f56c6c;
+  border-radius: 6px;
+  background: #fff;
+  color: #f56c6c;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kdocs-ai-retry:hover {
+  background: #fef0f0;
+}
+
+/* ---- 反馈表单（👎原因） ---- */
+.kdocs-ai-fb-form {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 12px;
+}
+
+.kdocs-ai-fb-form > div:first-child {
+  margin-bottom: 8px;
+  color: #606266;
+}
+
+/* 反馈原因选项：横排圆角胶囊（和示例问题/反问/推荐追问的竖排卡片
+   不同，这里对齐 bbs-frontend 的 .ai-assistant-feedback-reasons） */
+.kdocs-ai-fb-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.kdocs-ai-fb-reason {
+  padding: 4px 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 12px;
+  background: #fff;
+  color: #606266;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kdocs-ai-fb-reason.is-active {
+  border-color: #0a4a8f;
+  background: #eef3fa;
+  color: #0a4a8f;
+}
+
+.kdocs-ai-fb-form textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.kdocs-ai-fb-form textarea:focus {
+  outline: none;
+  border-color: #0a4a8f;
+}
+
+.kdocs-ai-fb-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.kdocs-ai-btn {
+  padding: 5px 16px;
+  border: none;
+  border-radius: 6px;
+  background: #002d5c;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kdocs-ai-btn:hover {
+  background: #0a4a8f;
+}
+
+.kdocs-ai-btn.is-ghost {
+  background: #fff;
+  color: #0a4a8f;
+  border: 1px solid #dcdfe6;
+}
+
+.kdocs-ai-fb-thanks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #67c23a;
+}
+
+/* ---- 思考中动画 ---- */
+.kdocs-ai-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #909399;
+}
+
+.kdocs-ai-typing {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.kdocs-ai-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #909399;
+  animation: kdocs-ai-bounce 1s infinite;
+}
+
+.kdocs-ai-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.kdocs-ai-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes kdocs-ai-bounce {
+  0%, 80%, 100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+/* ---- 输入区域：圆角胶囊输入框 + 圆形发送按钮，和 bbs-frontend 一致
+   （不是 kbot widget.js 那种直角输入框+矩形按钮） ---- */
+.kdocs-ai-footer-wrapper {
+  flex-shrink: 0;
+  border-top: 1px solid #ebeef5;
+}
+
+.kdocs-ai-input-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 16px 20px 8px;
+}
+
+.kdocs-ai-input-wrap textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 120px;
+  padding: 10px 16px;
+  border: 1px solid #dcdfe6;
+  border-radius: 16px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  line-height: 1.5;
+}
+
+.kdocs-ai-input-wrap textarea:focus {
+  border-color: #0a4a8f;
+}
+
+.kdocs-ai-send {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: #002d5c;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 16px;
+}
+
+.kdocs-ai-send svg {
+  width: 18px;
+  height: 18px;
+}
+
+.kdocs-ai-send:disabled {
+  background: #c0c4cc;
+  cursor: not-allowed;
+}
+
+.kdocs-ai-send.is-stop {
+  background: #f56c6c;
+}
+
+.kdocs-ai-footer {
+  margin: 0;
+  padding: 0 20px 12px;
+  font-size: 11px;
+  color: #c0c4cc;
+  text-align: center;
+}
+
+.kdocs-ai-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  background: rgba(0, 45, 92, 0.92);
+  color: #fff;
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  pointer-events: none;
+  z-index: 10;
+}
+

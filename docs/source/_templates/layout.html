@@ -77,4 +77,27 @@
     } catch (e) {}
   });
 </script>
+<!-- AI 助手（小K）：自建对话界面（方式B，直接调 kbot 服务的 /api/chat
+     等接口），不用 kbot 官方 widget.js。
+     为什么不用 widget.js：widget.js 是独立部署在 10.10.1.22:8810 的
+     kbot 服务自带脚本（不在本仓库维护范围内），自带的悬浮按钮是纯SVG
+     绘制的简单机器人图标，和 bbs-frontend（开发者社区主站）/
+     incubator-answer（问答社区）两站已经统一使用的 AI.gif/AI-still.png
+     真实机器人素材、消息气泡排版风格不一致，且运行在 Shadow DOM 里
+     无法在不改 kbot 服务端代码的前提下替换图标/样式，因此改为
+     _static/kdocs-ai-assistant.js 自己实现一套界面（直接调
+     /api/chat、/api/sessions、/api/feedback，和两站共用同一套后端，
+     详见 bbs-frontend 仓库 docs/站点对接文档.md 第6节"方式B"）。
+     本项目的 _static/kdocs-ai-assistant.js、.css、img/ai/ 图标都是
+     直接复制维护在本仓库里（不是像 K230 系列文档那样构建时从共享模板
+     仓库 web-docs-builder wget 下载），上下文(chip/sdk)通过本项目
+     conf.py 的 html_context 配置 kdocs_ai_chip/kdocs_ai_sdk 注入到
+     下面的 window.KDOCS_AI_FIXED_CONTEXT。 -->
+<script>
+  window.KDOCS_AI_FIXED_CONTEXT = {
+    chip: "{{ kdocs_ai_chip | default('') }}",
+    sdk: "{{ kdocs_ai_sdk | default('') }}"
+  };
+</script>
+<script src="{{ pathto('_static/kdocs-ai-assistant.js', 1) }}" defer></script>
 {% endblock %}
