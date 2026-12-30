@@ -67,7 +67,29 @@
 
   <span class="nav-item bbs" onclick="goBbs()">问答社区<span class="hot-badge">HOT</span>
   </span>
+
+  <!-- AI 助手（小K）入口：点击打开右下角悬浮对话面板
+       （_static/kdocs-ai-assistant.js 暴露的 window.kdocsAI.open()）。
+       视觉和结构直接对齐 bbs-frontend 导航栏"问小K"按钮
+       （src/components/Menu.vue .ask-ai-button）：深蓝渐变胶囊+
+       <img>静态定格帧图标（不用GIF——小尺寸常驻元素没必要播放动画，
+       参考 Menu.vue 里的说明）+ 文字，保持两站同一个功能的入口看起来
+       是"同一个东西"。本仓库是4个 Sphinx 文档项目共用的模板，没有
+       接入 kdocs-ai-assistant.js 的项目点击也不会报错（askKdocsAI()
+       里做了存在性判断）。 -->
+  <button class="ask-ai-button" onclick="askKdocsAI()" title="问小K">
+    <img class="ask-ai-button-icon" src="{{ pathto('_static/img/ai/AI-still.png', 1) }}" alt="" aria-hidden="true" />
+    <span>问小K</span>
+  </button>
 </div>
+
+<script>
+  function askKdocsAI() {
+    if (window.kdocsAI && typeof window.kdocsAI.open === "function") {
+      window.kdocsAI.open();
+    }
+  }
+</script>
 
 <style>
   /* ===================== 全局基础（跟 bbs-frontend 对齐） ===================== */
@@ -284,6 +306,42 @@
     box-shadow: 0 1px 2px rgba(209, 45, 38, 0.3);
   }
 
+  /* ===================== AI 助手（小K）入口 ===================== */
+  /* 直接对齐 bbs-frontend 导航栏"问小K"按钮（src/components/Menu.vue
+     .ask-ai-button）的配色和交互：深蓝渐变胶囊 + 静态图标 + 文字，
+     与右下角悬浮按钮保持同一套视觉语言，让用户能识别出这是同一个
+     功能的两个入口；跟左侧纯文字导航项形成对比，做视觉强调。 */
+  .document-navbar-nav .ask-ai-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 20px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #002d5c, #0a4a8f);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 2px 8px rgba(10, 74, 143, 0.3);
+  }
+
+  .document-navbar-nav .ask-ai-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(10, 74, 143, 0.45);
+  }
+
+  .document-navbar-nav .ask-ai-button-icon {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
   /* ===================== 响应式 ===================== */
   @media screen and (max-width: 1200px) {
     .document-navbar-nav .md-none {
@@ -300,6 +358,17 @@
     .document-navbar-nav .nav-item {
       display: block !important;
       width: 100%;
+      margin-right: 0;
+      margin-bottom: 12px;
+    }
+
+    /* 窄屏下和 bbs-frontend 一样收起文字只留图标，避免和其余菜单项
+       挤占空间导致换行/溢出（参考 Menu.vue 同名媒体查询规则） */
+    .document-navbar-nav .ask-ai-button span {
+      display: none;
+    }
+    .document-navbar-nav .ask-ai-button {
+      padding: 6px 10px;
       margin-right: 0;
       margin-bottom: 12px;
     }
